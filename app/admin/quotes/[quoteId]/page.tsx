@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { createClient } from '@/lib/supabase/server';
+import { requireAdminUser } from '@/lib/admin-auth';
 import QuoteDetailEditor from '@/components/admin/quote-detail-editor';
 import { mapQuoteRequestRow, QuoteRequestRow } from '@/lib/quotes/types';
 import type { CalendarQuote } from '@/components/admin/booking-calendar';
@@ -19,7 +19,9 @@ export const metadata = {
 
 export default async function AdminQuoteDetailPage({ params }: { params: Promise<{ quoteId: string }> }) {
   const { quoteId } = await params;
-  const supabase = await createClient();
+  const auth = await requireAdminUser();
+  if (!auth.ok) notFound();
+  const supabase = createAdminClient();
 
   const [{ data: quote, error }, { data: pricingSettings }] = await Promise.all([
     supabase.from('quote_requests').select('*').eq('id', quoteId).single(),
@@ -38,7 +40,7 @@ export default async function AdminQuoteDetailPage({ params }: { params: Promise
     )
     .eq('event_date', quote.event_date)
     .order('created_at', { ascending: true });
-  const sameDateBlocks = await getAvailabilityBlocksForDate(createAdminClient(), quote.event_date).catch(() => []);
+  const sameDateBlocks = await getAvailabilityBlocksForDate(supabase, quote.event_date).catch(() => []);
 
   const pricingByKey = Object.fromEntries(
     (pricingSettings ?? []).map((setting) => [setting.setting_key, Number(setting.setting_value)])
