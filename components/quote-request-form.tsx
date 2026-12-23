@@ -1,7 +1,7 @@
 'use client';
 
-import { useActionState, useState, useEffect, useRef } from 'react';
-import { submitQuoteRequest, QuoteRequestFormState } from '@/app/actions/quote-request';
+import { useState, useEffect, useRef } from 'react';
+import { submitQuoteRequest } from '@/app/actions/quote-request';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -19,17 +19,15 @@ import { Autocomplete, useJsApiLoader } from '@react-google-maps/api';
 import { EVENT_TYPES } from '@/lib/types/quote';
 import { AvailabilityDatePicker } from '@/components/availability-date-picker';
 
-const initialState: QuoteRequestFormState = {
-  success: false,
-  message: '',
-};
+import { Honeypot } from '@/components/security/honeypot'
+import { usePublicForm } from '@/components/security/use-public-form'
 
 interface QuoteRequestFormProps {
   onSuccess?: (quoteNumber: string) => void;
 }
 
 export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
-  const [state, formAction, isPending] = useActionState(submitQuoteRequest, initialState);
+  const { state, onSubmit, isPending, disabled, verification, feedback } = usePublicForm('quote', submitQuoteRequest);
   const [hasPower, setHasPower] = useState<string>('');
   const [hasWater, setHasWater] = useState<string>('');
   const [eventType, setEventType] = useState<string>('');
@@ -79,7 +77,7 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
 
   if (state.success) {
     return (
-      <div className="text-center py-12">
+      <div ref={feedback} tabIndex={-1} role="status" className="text-center py-12 scroll-mt-32">
         <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-green-100 ring-4 ring-gold/20 flex items-center justify-center">
           <CheckCircle className="w-8 h-8 text-green-600" />
         </div>
@@ -100,19 +98,10 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
   }
 
   return (
-    <form action={formAction} className="space-y-8">
-      <div className="hidden" aria-hidden="true">
-        <label htmlFor="company_website">Company website</label>
-        <input
-          id="company_website"
-          name="company_website"
-          type="text"
-          tabIndex={-1}
-          autoComplete="off"
-        />
-      </div>
+    <form aria-busy={isPending} method="post" onSubmit={onSubmit} className="space-y-8">
+      <Honeypot />
       {state.message && !state.success && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
+        <div ref={feedback} tabIndex={-1} role="alert" className="scroll-mt-32 p-4 bg-red-50 border border-red-200 rounded-lg">
           <p className="text-red-800 font-medium">{state.message}</p>
         </div>
       )}
@@ -128,26 +117,32 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
           <Field>
             <FieldLabel htmlFor="customer_name">Full Name *</FieldLabel>
             <Input
-              id="customer_name"
+              id="customer_name" aria-invalid={!!state.errors?.customer_name} aria-describedby={state.errors?.customer_name ? "customer_name-error" : undefined}
               name="customer_name"
+              maxLength={100}
+              minLength={2}
               required
               placeholder="John Smith"
             />
             {state.errors?.customer_name && (
-              <p className="text-sm text-red-600 mt-1">{state.errors.customer_name[0]}</p>
+              <p id="customer_name-error" className="text-sm text-red-800 mt-1">{state.errors.customer_name[0]}</p>
             )}
           </Field>
           <Field>
             <FieldLabel htmlFor="phone">Phone Number *</FieldLabel>
             <Input
-              id="phone"
+              id="phone" aria-invalid={!!state.errors?.phone} aria-describedby={state.errors?.phone ? "phone-error" : undefined}
               name="phone"
+              maxLength={30}
+              minLength={10}
+              pattern="(?:\D*\d){10,}\D*"
+              title="Enter a phone number with at least 10 digits"
               type="tel"
               required
               placeholder="(555) 555-5555"
             />
             {state.errors?.phone && (
-              <p className="text-sm text-red-600 mt-1">{state.errors.phone[0]}</p>
+              <p id="phone-error" className="text-sm text-red-800 mt-1">{state.errors.phone[0]}</p>
             )}
           </Field>
         </div>
@@ -155,14 +150,15 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
         <Field>
           <FieldLabel htmlFor="email">Email Address *</FieldLabel>
           <Input
-            id="email"
+            id="email" aria-invalid={!!state.errors?.email} aria-describedby={state.errors?.email ? "email-error" : undefined}
             name="email"
+            maxLength={254}
             type="email"
             required
             placeholder="you@example.com"
           />
           {state.errors?.email && (
-            <p className="text-sm text-red-600 mt-1">{state.errors.email[0]}</p>
+            <p id="email-error" className="text-sm text-red-800 mt-1">{state.errors.email[0]}</p>
           )}
         </Field>
       </div>
@@ -184,9 +180,8 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
           </Field>
           <Field>
             <FieldLabel htmlFor="event_type">Event Type *</FieldLabel>
-            <input type="hidden" name="event_type" value={eventType} />
             <Select name="event_type" required value={eventType} onValueChange={setEventType}>
-              <SelectTrigger>
+              <SelectTrigger id="event_type" aria-invalid={!!state.errors?.event_type} aria-describedby={state.errors?.event_type ? "event_type-error" : undefined}>
                 <SelectValue placeholder="Select event type" />
               </SelectTrigger>
               <SelectContent>
@@ -198,7 +193,7 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
               </SelectContent>
             </Select>
             {state.errors?.event_type && (
-              <p className="text-sm text-red-600 mt-1">{state.errors.event_type[0]}</p>
+              <p id="event_type-error" className="text-sm text-red-800 mt-1">{state.errors.event_type[0]}</p>
             )}
           </Field>
         </div>
@@ -206,15 +201,16 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
         <Field>
           <FieldLabel htmlFor="guest_count">Expected Number of Guests *</FieldLabel>
           <Input
-            id="guest_count"
+            id="guest_count" aria-invalid={!!state.errors?.guest_count} aria-describedby={state.errors?.guest_count ? "guest_count-error" : undefined}
             name="guest_count"
             type="number"
             required
             min="1"
+            max="2147483647"
             placeholder="e.g., 150"
           />
           {state.errors?.guest_count && (
-            <p className="text-sm text-red-600 mt-1">{state.errors.guest_count[0]}</p>
+            <p id="guest_count-error" className="text-sm text-red-800 mt-1">{state.errors.guest_count[0]}</p>
           )}
         </Field>
       </div>
@@ -236,8 +232,10 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
             options={{ componentRestrictions: { country: 'us' }, fields: ['address_components'], types: ['address'] }}
           >
             <Input
-            id="event_address"
+            id="event_address" aria-invalid={!!state.errors?.event_address} aria-describedby={state.errors?.event_address ? "event_address-error" : undefined}
             name="event_address"
+            maxLength={500}
+            minLength={3}
             required
             value={address}
             onChange={(e) => setAddress(e.target.value)}
@@ -246,8 +244,10 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
           </Autocomplete>
         ) : (
           <Input
-            id="event_address"
+            id="event_address" aria-invalid={!!state.errors?.event_address} aria-describedby={state.errors?.event_address ? "event_address-error" : undefined}
             name="event_address"
+            maxLength={500}
+            minLength={3}
             required
             value={address}
             onChange={(e) => setAddress(e.target.value)}
@@ -258,7 +258,7 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
           <p className='mt-2 text-xs text-charcoal/70'>Address autocomplete is unavailable right now. Please enter address details manually.</p>
         )}
           {state.errors?.event_address && (
-            <p className="text-sm text-red-600 mt-1">{state.errors.event_address[0]}</p>
+            <p id="event_address-error" className="text-sm text-red-800 mt-1">{state.errors.event_address[0]}</p>
           )}
         </Field>
 
@@ -266,39 +266,49 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
           <Field>
             <FieldLabel htmlFor="city">City *</FieldLabel>
             <Input
-              id="city"
+              id="city" aria-invalid={!!state.errors?.city} aria-describedby={state.errors?.city ? "city-error" : undefined}
               name="city"
+              maxLength={100}
+              minLength={2}
               required
               value={city}
               onChange={(e) => setCity(e.target.value)}
               placeholder="e.g., Detroit"
             />
             {state.errors?.city && (
-              <p className="text-sm text-red-600 mt-1">{state.errors.city[0]}</p>
+              <p id="city-error" className="text-sm text-red-800 mt-1">{state.errors.city[0]}</p>
             )}
           </Field>
           <Field>
-            <FieldLabel htmlFor="state">State</FieldLabel>
+            <FieldLabel htmlFor="state">State *</FieldLabel>
             <Input
-              id="state"
+              id="state" aria-invalid={!!state.errors?.state} aria-describedby={state.errors?.state ? "state-error" : undefined}
               name="state"
+              maxLength={50}
+              minLength={2}
+              required
               value={stateCode}
               onChange={(e) => setStateCode(e.target.value)}
               placeholder="MI"
             />
+            {state.errors?.state && (
+              <p id="state-error" className="text-sm text-red-800 mt-1">{state.errors.state[0]}</p>
+            )}
           </Field>
           <Field>
             <FieldLabel htmlFor="zip_code">ZIP Code *</FieldLabel>
             <Input
-              id="zip_code"
+              id="zip_code" aria-invalid={!!state.errors?.zip_code} aria-describedby={state.errors?.zip_code ? "zip_code-error" : undefined}
               name="zip_code"
+              maxLength={20}
+              minLength={5}
               required
               value={zipCode}
               onChange={(e) => setZipCode(e.target.value)}
               placeholder="48000"
             />
             {state.errors?.zip_code && (
-              <p className="text-sm text-red-600 mt-1">{state.errors.zip_code[0]}</p>
+              <p id="zip_code-error" className="text-sm text-red-800 mt-1">{state.errors.zip_code[0]}</p>
             )}
           </Field>
         </div>
@@ -315,25 +325,25 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
           <Field>
             <FieldLabel htmlFor="event_start_time">Start Time *</FieldLabel>
             <Input 
-              id="event_start_time" 
+              id="event_start_time" aria-invalid={!!state.errors?.event_start_time} aria-describedby={state.errors?.event_start_time ? "event_start_time-error" : undefined}
               name="event_start_time" 
               type="time" 
               required 
             />
             {state.errors?.event_start_time && (
-              <p className="text-sm text-red-600 mt-1">{state.errors.event_start_time[0]}</p>
+              <p id="event_start_time-error" className="text-sm text-red-800 mt-1">{state.errors.event_start_time[0]}</p>
             )}
           </Field>
           <Field>
             <FieldLabel htmlFor="event_end_time">End Time *</FieldLabel>
             <Input 
-              id="event_end_time" 
+              id="event_end_time" aria-invalid={!!state.errors?.event_end_time} aria-describedby={state.errors?.event_end_time ? "event_end_time-error" : undefined}
               name="event_end_time" 
               type="time" 
               required 
             />
             {state.errors?.event_end_time && (
-              <p className="text-sm text-red-600 mt-1">{state.errors.event_end_time[0]}</p>
+              <p id="event_end_time-error" className="text-sm text-red-800 mt-1">{state.errors.event_end_time[0]}</p>
             )}
           </Field>
         </div>
@@ -363,7 +373,7 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
               value={hasPower} 
               onValueChange={setHasPower}
             >
-              <SelectTrigger id="has_power" aria-describedby="has_power-description utilities-note">
+              <SelectTrigger id="has_power" aria-invalid={!!state.errors?.has_power} aria-describedby={`has_power-description utilities-note${state.errors?.has_power ? " has_power-error" : ""}`}>
                 <SelectValue placeholder="Select option" />
               </SelectTrigger>
               <SelectContent>
@@ -372,6 +382,9 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
                 <SelectItem value="unsure">Unsure</SelectItem>
               </SelectContent>
             </Select>
+            {state.errors?.has_power && (
+              <p id="has_power-error" className="text-sm text-red-800 mt-1">{state.errors.has_power[0]}</p>
+            )}
           </Field>
           <Field>
             <FieldLabel htmlFor="has_water">
@@ -386,7 +399,7 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
               value={hasWater} 
               onValueChange={setHasWater}
             >
-              <SelectTrigger id="has_water" aria-describedby="has_water-description utilities-note">
+              <SelectTrigger id="has_water" aria-invalid={!!state.errors?.has_water} aria-describedby={`has_water-description utilities-note${state.errors?.has_water ? " has_water-error" : ""}`}>
                 <SelectValue placeholder="Select option" />
               </SelectTrigger>
               <SelectContent>
@@ -395,6 +408,9 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
                 <SelectItem value="unsure">Unsure</SelectItem>
               </SelectContent>
             </Select>
+            {state.errors?.has_water && (
+              <p id="has_water-error" className="text-sm text-red-800 mt-1">{state.errors.has_water[0]}</p>
+            )}
           </Field>
         </div>
         <p id="utilities-note" className="text-sm text-muted-foreground">
@@ -412,20 +428,25 @@ export default function QuoteRequestForm({ onSuccess }: QuoteRequestFormProps) {
             Additional Notes or Special Requests
           </FieldLabel>
           <Textarea
-            id="additional_notes"
+            id="additional_notes" aria-invalid={!!state.errors?.additional_notes} aria-describedby={state.errors?.additional_notes ? "additional_notes-error" : undefined}
             name="additional_notes"
+            maxLength={5000}
             rows={4}
             placeholder="Share any additional details about your event, venue access, special requirements..."
           />
+          {state.errors?.additional_notes && (
+            <p id="additional_notes-error" className="text-sm text-red-800 mt-1">{state.errors.additional_notes[0]}</p>
+          )}
         </Field>
       </div>
 
       {/* Submit Button */}
+      {verification}
       <Button
         type="submit"
         size="lg"
         className="w-full bg-navy hover:bg-navy/90 text-white border border-gold/30 shadow-sm text-base font-semibold"
-        disabled={isPending}
+        disabled={disabled}
       >
         {isPending ? (
           <>

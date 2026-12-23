@@ -85,7 +85,6 @@ export function AvailabilityDatePicker({
             id={id}
             type="button"
             variant="outline"
-            aria-required="true"
             aria-invalid={Boolean(error)}
             aria-describedby={describedBy}
             className="min-h-11 w-full justify-start border-input bg-background text-left font-normal"
@@ -122,6 +121,7 @@ export function AvailabilityDatePicker({
         </PopoverContent>
       </Popover>
       <p id={descriptionId} className="text-sm text-muted-foreground">
+        <span className="sr-only">Required. </span>
         Select a date at least 7 days from today. Amber dates have limited availability, but you may still request them.
       </p>
       {value && limitedDateValues.includes(value) && (

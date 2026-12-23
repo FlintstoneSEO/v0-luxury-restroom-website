@@ -1,6 +1,5 @@
 "use client"
 
-import { useActionState } from "react"
 import Link from "next/link"
 import { Mail, MapPin, Clock, ArrowRight, CheckCircle, Phone } from "lucide-react"
 import { Header } from "@/components/layout/header"
@@ -12,16 +11,14 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Spinner } from "@/components/ui/spinner"
-import { submitContactForm, ContactFormState } from "@/app/actions/contact"
+import { submitContactForm } from "@/app/actions/contact"
 import footer from "@/content/site/footer.json"
 
-const initialState: ContactFormState = {
-  success: false,
-  message: '',
-}
+import { Honeypot } from '@/components/security/honeypot'
+import { usePublicForm } from '@/components/security/use-public-form'
 
 export default function ContactPage() {
-  const [state, formAction, isPending] = useActionState(submitContactForm, initialState)
+  const { state, onSubmit, isPending, disabled, verification, feedback } = usePublicForm('contact', submitContactForm)
 
   return (
     <>
@@ -76,7 +73,7 @@ export default function ContactPage() {
                       <h3 className="font-semibold text-navy">Email</h3>
                       <a
                         href="mailto:info@signatureluxeevents.com"
-                        className="text-muted-foreground hover:text-navy transition-colors"
+                        className="wrap-anywhere text-muted-foreground hover:text-navy transition-colors"
                       >
                         info@signatureluxeevents.com
                       </a>
@@ -136,7 +133,7 @@ export default function ContactPage() {
                 </h2>
 
                 {state.success ? (
-                  <div className="text-center py-12">
+                  <div ref={feedback} tabIndex={-1} role="status" className="text-center py-12 scroll-mt-32">
                     <div className="w-16 h-16 mx-auto mb-6 rounded-full bg-green-100 flex items-center justify-center">
                       <CheckCircle className="w-8 h-8 text-green-600" />
                     </div>
@@ -149,9 +146,10 @@ export default function ContactPage() {
                     </p>
                   </div>
                 ) : (
-                  <form action={formAction} className="space-y-6">
+                  <form aria-busy={isPending} method="post" onSubmit={onSubmit} className="space-y-6">
+                    <Honeypot />
                     {state.message && !state.success && (
-                      <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
+                      <div ref={feedback} tabIndex={-1} role="alert" className="scroll-mt-32 p-4 bg-red-50 border border-red-200 rounded-lg">
                         <p className="text-red-800 font-medium">{state.message}</p>
                       </div>
                     )}
@@ -160,26 +158,28 @@ export default function ContactPage() {
                       <Field>
                         <FieldLabel htmlFor="name">Name *</FieldLabel>
                         <Input
-                          id="name"
+                          id="name" aria-invalid={!!state.errors?.name} aria-describedby={state.errors?.name ? "name-error" : undefined}
                           name="name"
+                          maxLength={100}
                           required
                           placeholder="Your name"
                         />
                         {state.errors?.name && (
-                          <p className="text-sm text-red-600 mt-1">{state.errors.name[0]}</p>
+                          <p id="name-error" className="text-sm text-red-800 mt-1">{state.errors.name[0]}</p>
                         )}
                       </Field>
                       <Field>
                         <FieldLabel htmlFor="email">Email *</FieldLabel>
                         <Input
-                          id="email"
+                          id="email" aria-invalid={!!state.errors?.email} aria-describedby={state.errors?.email ? "email-error" : undefined}
                           name="email"
+                          maxLength={254}
                           type="email"
                           required
                           placeholder="you@example.com"
                         />
                         {state.errors?.email && (
-                          <p className="text-sm text-red-600 mt-1">{state.errors.email[0]}</p>
+                          <p id="email-error" className="text-sm text-red-800 mt-1">{state.errors.email[0]}</p>
                         )}
                       </Field>
                     </div>
@@ -187,45 +187,52 @@ export default function ContactPage() {
                     <Field>
                       <FieldLabel htmlFor="phone">Phone</FieldLabel>
                       <Input
-                        id="phone"
+                        id="phone" aria-invalid={!!state.errors?.phone} aria-describedby={state.errors?.phone ? "phone-error" : undefined}
                         name="phone"
+                        maxLength={30}
                         type="tel"
                         placeholder="(555) 555-5555"
                       />
+                      {state.errors?.phone && (
+                        <p id="phone-error" className="text-sm text-red-800 mt-1">{state.errors.phone[0]}</p>
+                      )}
                     </Field>
 
                     <Field>
                       <FieldLabel htmlFor="subject">Subject *</FieldLabel>
                       <Input
-                        id="subject"
+                        id="subject" aria-invalid={!!state.errors?.subject} aria-describedby={state.errors?.subject ? "subject-error" : undefined}
                         name="subject"
+                        maxLength={150}
                         required
                         placeholder="How can we help?"
                       />
                       {state.errors?.subject && (
-                        <p className="text-sm text-red-600 mt-1">{state.errors.subject[0]}</p>
+                        <p id="subject-error" className="text-sm text-red-800 mt-1">{state.errors.subject[0]}</p>
                       )}
                     </Field>
 
                     <Field>
                       <FieldLabel htmlFor="message">Message *</FieldLabel>
                       <Textarea
-                        id="message"
+                        id="message" aria-invalid={!!state.errors?.message} aria-describedby={state.errors?.message ? "message-error" : undefined}
                         name="message"
+                        maxLength={5000}
                         required
                         rows={5}
                         placeholder="Tell us more about your question or inquiry..."
                       />
                       {state.errors?.message && (
-                        <p className="text-sm text-red-600 mt-1">{state.errors.message[0]}</p>
+                        <p id="message-error" className="text-sm text-red-800 mt-1">{state.errors.message[0]}</p>
                       )}
                     </Field>
 
+                    {verification}
                     <Button
                       type="submit"
                       size="lg"
                       className="w-full bg-navy hover:bg-navy/90 text-white"
-                      disabled={isPending}
+                      disabled={disabled}
                     >
                       {isPending ? (
                         <>
