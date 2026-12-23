@@ -9,7 +9,9 @@ const { chromium } = load('playwright')
 const axe = load.resolve('axe-core/axe.min.js')
 const target = mkdtempSync(join(tmpdir(), 'public-forms-'))
 console.log('Screenshots', target)
-const origin = 'http://127.0.0.1:3491'
+// Emulate the live hostname, but fetch every page/asset exclusively from loopback.
+const origin = 'https://www.signatureluxeevents.com'
+const local = 'http://127.0.0.1:3491'
 async function main() {
   const b = await chromium.launch({ channel: 'chrome', headless: true })
   try {
@@ -35,6 +37,15 @@ async function main() {
           })
         }
         if (new URL(url).origin !== origin) return r.abort()
+        const localOnly = async () => {
+          const path = url.slice(origin.length)
+          const response = await r.fetch({
+            url: local + path,
+            headers: { ...req.headers(), host: new URL(local).host, origin: local },
+            maxRedirects: 0,
+          })
+          return r.fulfill({ response })
+        }
         if (url.includes('booked-dates'))
           return r.fulfill({ json: { ok: true, limitedDates: [] } })
         if (req.method() === 'POST') {
@@ -62,12 +73,19 @@ async function main() {
               '\n',
           })
         }
-        return r.continue()
+        return localOnly()
       })
       await p.goto(origin + '/' + route, {
         timeout: 45000,
         waitUntil: 'domcontentloaded',
       })
+      const events = () =>
+        p.evaluate(() =>
+          (window.dataLayer || [])
+            .filter((x) => x.event === 'public_form_accepted' || x[1] === 'public_form_accepted')
+            .map((x) => x.event ? x : Array.from(x)),
+        )
+      assert.deepEqual(await events(), [])
       const submit = p.locator('form button[type=submit]')
       await p.getByText('Retry verification').waitFor({ timeout: 20000 })
       assert(await submit.isDisabled())
@@ -146,28 +164,29 @@ async function main() {
         await p.locator('#event_date').click()
         await p.locator('button[data-day]:enabled').first().click()
       }
+      assert.deepEqual(await events(), [])
       await submit.click()
       await p.getByText(/Sending\.\.\.|Submitting Request\.\.\./).waitFor()
       assert(await submit.isDisabled())
       await p.getByText('Please retry.').waitFor()
       assert(await submit.isDisabled())
-      const events = () =>
-        p.evaluate(() =>
-          window.dataLayer.filter((x) => x.event === 'public_form_accepted'),
-        )
       assert.deepEqual(await events(), [])
       for (const [name, v] of Object.entries(fields))
         assert.equal(await p.locator('#' + name).inputValue(), v)
       await p.setViewportSize({ width: 1440, height: 920 })
       await verify.click()
       await submit.click()
+      assert.deepEqual(await events(), [])
       await p.getByText(/Message Sent!|Quote Request Received!/).waitFor()
-      assert.deepEqual(await events(), [
-        {
-          event: 'public_form_accepted',
+      const expected = [
+        ['event', 'public_form_accepted', {
+          send_to: 'G-WWK23290W0',
           form_type: route === 'contact' ? 'contact' : 'quote',
-        },
-      ])
+        }],
+      ]
+      assert.deepEqual(await events(), expected)
+      await p.setViewportSize({ width: 390, height: 900 })
+      assert.deepEqual(await events(), expected)
       console.log(route, 'workflow pass')
       await p.close()
     }

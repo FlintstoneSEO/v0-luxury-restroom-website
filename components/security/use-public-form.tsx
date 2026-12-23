@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react'
+import { reportAcceptedForm } from '@/lib/public-form-analytics'
 import { TurnstileWidget } from './turnstile-widget'
 
 type Result = { success: boolean; message: string; errors?: Record<string, string[]>; quoteNumber?: string }
@@ -32,15 +33,7 @@ export function usePublicForm(kind: 'contact' | 'quote', submit: (previous: Resu
       }
       setAttempt(value => value + 1)
       setState(result)
-      if (result.success) {
-        // Analytics must never change the outcome of an accepted submission.
-        const analytics = window as Window & { dataLayer?: unknown[] }
-        try {
-          analytics.dataLayer?.push({ event: 'public_form_accepted', form_type: kind })
-        } catch {
-          // A blocked or unavailable tag manager is non-fatal.
-        }
-      }
+      if (result.success === true) reportAcceptedForm(kind)
     })
   }
 
