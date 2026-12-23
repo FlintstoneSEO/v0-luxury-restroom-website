@@ -57,7 +57,7 @@ export async function getPricingSettings(): Promise<PricingSettings> {
     const { data, error } = await supabase.from('pricing_settings').select('setting_key, setting_value')
 
     if (error) {
-      console.error('[quote-request] pricing_settings read error', error)
+      console.error('[quote-request] pricing_settings read error')
       return mergedSettings
     }
 
@@ -76,8 +76,8 @@ export async function getPricingSettings(): Promise<PricingSettings> {
     }
 
     return mergedSettings
-  } catch (error) {
-    console.error('[quote-request] pricing_settings unexpected error', error)
+  } catch {
+    console.error('[quote-request] pricing_settings unexpected error')
     return mergedSettings
   }
 }
@@ -136,8 +136,8 @@ async function calculateDrivingDistanceMiles(destinationAddress: string): Promis
 
     const miles = Number((element.distance.value / 1609.344).toFixed(1))
     return { distanceMiles: miles, status: 'success' }
-  } catch (error) {
-    console.error('[quote-request] Distance calculation failed', { destinationAddress, error })
+  } catch {
+    console.error('[quote-request] Distance calculation failed')
     return {
       distanceMiles: DEFAULT_FALLBACK_DISTANCE_MILES,
       status: 'fallback',

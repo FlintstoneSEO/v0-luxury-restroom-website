@@ -1,3 +1,4 @@
+import { seedPriorPermissions, verifyCutover, verifyRateLimits, verifySubmission } from './public-form-db';
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -19,7 +20,7 @@ async function createSupabaseManagedStubs(database: PGlite) {
   await database.exec(`
     create role anon;
     create role authenticated;
-    create role service_role;
+    create role service_role bypassrls;
 
     create schema auth;
     create function auth.role()
@@ -57,7 +58,7 @@ describe('complete Supabase migration chain', () => {
         .filter((file) => file.endsWith('.sql'))
         .sort();
 
-      expect(migrationFiles).toHaveLength(20);
+      expect(migrationFiles).toHaveLength(23);
       expect(new Set(migrationFiles.map((file) => file.slice(0, 14))).size).toBe(
         migrationFiles.length,
       );
@@ -68,11 +69,16 @@ describe('complete Supabase migration chain', () => {
           // pgcrypto extension control file. Supabase itself executes this.
           .replace(/create extension if not exists pgcrypto;\s*/gi, '');
         try {
+          if (migrationFile.endsWith('_public_form_cutover.sql')) await seedPriorPermissions(db);
           await db.exec(sql);
         } catch (error) {
           throw new Error(`Failed migration ${migrationFile}`, { cause: error });
         }
       }
+
+      await verifyRateLimits(db);
+      await verifySubmission(db);
+      await verifyCutover(db);
 
       const requiredTables = await db.query<{ table_name: string }>(`
         select table_name

@@ -92,10 +92,13 @@ export async function startPricingFixture({ port = 0, dataDir } = {}) {
         }
         return send(200, (await db.query('select setting_key,setting_value,description from pricing_settings order by setting_key')).rows);
       }
-      if (url.pathname === '/rest/v1/quote_requests') {
+      if (url.pathname === '/rest/v1/rpc/public_form_rate' && service) return send(200, true);
+      const submitting = url.pathname === '/rest/v1/rpc/public_form_submit';
+      if (submitting || url.pathname === '/rest/v1/quote_requests') {
         if (!service) return send(403, { message: 'Service access required' });
         if (req.method === 'POST') {
-          const body = await read(req);
+          const requestBody = await read(req);
+          const body = submitting ? requestBody.p_payload : requestBody;
           const rows = Array.isArray(body) ? body : [body];
           const known = new Set((await db.query("select column_name from information_schema.columns where table_name='quote_requests'")).rows.map(row => row.column_name));
           const inserted = await db.transaction(async tx => {
@@ -111,6 +114,7 @@ export async function startPricingFixture({ port = 0, dataDir } = {}) {
             }
             return result;
           });
+          if (submitting) return send(200, { duplicate: false, id: inserted[0].id, quote_number: inserted[0].quote_number || 'FIXTURE' });
           return send(201, inserted);
         }
         const clauses = []; const values = [];

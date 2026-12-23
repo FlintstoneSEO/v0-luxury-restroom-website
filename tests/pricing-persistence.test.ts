@@ -5,8 +5,9 @@ import { resolve, sep } from 'node:path';
 import { createServerClient } from '@supabase/ssr';
 import { startPricingFixture, fixtureToken, fixtureAnonKey, fixtureServiceKey, historicalId } from './support/pricing-fixture.mjs';
 
-// Only the Next request cookie context is supplied here. Auth checks, Supabase
+// Simulate the challenge and rate service. Auth checks, Supabase
 // clients, HTTP transport, settings reads/writes, calculator and quote POST are real.
+vi.mock('@/lib/security/turnstile', () => ({verify: async () => true}))
 const context = vi.hoisted(() => ({ cookies: new Map<string, string>() }));
 vi.mock('next/headers', () => ({ cookies: async () => ({
   getAll: () => [...context.cookies].map(([name, value]) => ({ name, value })),
@@ -35,6 +36,7 @@ beforeEach(async () => {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', fixtureAnonKey);
   vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', fixtureServiceKey);
   vi.stubEnv('GOOGLE_MAPS_API_KEY', '');
+  vi.stubEnv('PUBLIC_FORM_HASH_KEY', 'fixture'.repeat(6));
   const fetch = globalThis.fetch;
   vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
     const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
@@ -91,7 +93,7 @@ describe('real pricing persistence against isolated PostgreSQL', () => {
     expect((await save({ additional_event_hourly_rate: 160, after_hours_hourly_rate: 90 })).status).toBe(200);
     expect((await quote('updated-rates@example.invalid', '14:00', '23:00')).status).toBe(200);
     const { rows: [newQuote] } = await fixture.db.query<Record<string, unknown>>("select * from quote_requests where email='updated-rates@example.invalid'");
-    expect(Number(newQuote.total_price)).toBe(1510.5); // (1175 + 160 + 90) × 1.06
+    expect(Number(newQuote.total_price)).toBe(1510.5); // (1175 + 160 + 90) Ã— 1.06
     expect((await fixture.db.query('select * from quote_requests where id=$1', [historicalId])).rows).toEqual(historicalBefore.rows);
     const { rows: [oldQuote] } = await fixture.db.query<{ total_price: number }>("select total_price from quote_requests where email='scenario-3@example.invalid'");
     expect(Number(oldQuote.total_price)).toBe(1431);
